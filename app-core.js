@@ -1,4 +1,4 @@
-// Pro Cloud Finance V15.10 — Core Engine (State, Sync, i18n, Calculator, Voice, Bank Parser, License, PIN)
+// Pro Cloud Finance V15.12 — Core Engine (State, Sync, i18n, Calculator, Voice, Bank Parser, License, PIN)
 const ProApp = {
     state: {
         licenseKey: '',
@@ -1470,6 +1470,15 @@ const ProApp = {
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     if (hadController) ProApp.promptPwaUpdate(null);
                 });
+                // Clean up any legacy Service Workers (e.g. pwabuilder-sw.js) that conflict with ./sw.js
+                if (navigator.serviceWorker.getRegistrations) {
+                    navigator.serviceWorker.getRegistrations().then(regs => {
+                        regs.forEach(r => {
+                            const url = (r.active || r.waiting || r.installing)?.scriptURL || '';
+                            if (url && !url.endsWith('/sw.js')) r.unregister().catch(() => {});
+                        });
+                    }).catch(() => {});
+                }
                 navigator.serviceWorker.register('./sw.js').then(reg => {
                     ProApp.pwaSwReg = reg;
                     ProApp.lastSwUpdateCheck = Date.now();

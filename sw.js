@@ -1,13 +1,13 @@
-// Pro Cloud Finance V15.11 - Production Offline-First Service Worker (PWA + Webfonts Ready)
-const CACHE_NAME = 'pro-cloud-finance-v15.11';
+// Pro Cloud Finance V15.12 - Production Offline-First Service Worker (Network-First JS + PWA Ready)
+const CACHE_NAME = 'pro-cloud-finance-v15.12';
 const CORE_ASSETS = [
     './',
     './index.html',
-    './app-core.js',
-    './app-themes-media.js',
-    './app-finance.js',
-    './app-pro-features.js',
-    './firebase-cloud.js',
+    './app-core.js?v=15.12',
+    './app-themes-media.js?v=15.12',
+    './app-finance.js?v=15.12',
+    './app-pro-features.js?v=15.12',
+    './firebase-cloud.js?v=15.12',
     './manifest.json',
     './icon-192.png',
     './icon-512.png',
@@ -58,8 +58,12 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // Navigation requests (HTML): Network-first with Offline Cache fallback
-    if (req.mode === 'navigate') {
+    const reqUrl = new URL(url);
+    const isSameOrigin = reqUrl.origin === self.location.origin;
+    const isLocalAppCode = isSameOrigin && (reqUrl.pathname.endsWith('.js') || reqUrl.pathname.endsWith('.html') || reqUrl.pathname.endsWith('.json'));
+
+    // Navigation & Local App Scripts (.html / .js / .json): Network-first with Offline Cache fallback
+    if (req.mode === 'navigate' || isLocalAppCode) {
         event.respondWith(
             fetch(req)
                 .then((resp) => {
@@ -69,12 +73,12 @@ self.addEventListener('fetch', (event) => {
                     }
                     return resp;
                 })
-                .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+                .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
         );
         return;
     }
 
-    // Static, Fonts (.woff2), Icons & Lazy-Loaded CDN Assets: Stale-While-Revalidate
+    // Fonts (.woff2), Icons & External CDN Assets: Stale-While-Revalidate
     event.respondWith(
         caches.match(req).then((cached) => {
             const networkFetch = fetch(req)

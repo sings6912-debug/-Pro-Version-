@@ -1,6 +1,7 @@
-// Pro Cloud Finance V15.11 — Firebase Realtime Database Sync Module (WebSocket-Only, No Anonymous Auth)
+// Pro Cloud Finance V15.12 — Firebase Realtime Database Sync Module (Safe Import, No Anonymous Auth)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getDatabase, ref, onValue, set, remove, get, forceWebSockets } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+import * as fbDb from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+const { getDatabase, ref, onValue, set, remove, get, forceWebSockets } = fbDb;
 
 const firebaseConfig = {
     apiKey: "AIzaSyBo9Wq8tNJ5UC0HULZaH2TjZDa6oBEQtl0",
