@@ -1,5 +1,5 @@
-// Pro Cloud Finance V15.10 - Production Offline-First Service Worker (PWA + Webfonts Ready)
-const CACHE_NAME = 'pro-cloud-finance-v15.10';
+// Pro Cloud Finance V15.11 - Production Offline-First Service Worker (PWA + Webfonts Ready)
+const CACHE_NAME = 'pro-cloud-finance-v15.11';
 const CORE_ASSETS = [
     './',
     './index.html',

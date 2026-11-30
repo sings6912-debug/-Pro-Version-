@@ -1,6 +1,6 @@
-// Pro Cloud Finance V15.10 — Firebase Realtime Database Sync Module (License-Key Mode, No Anonymous Auth)
+// Pro Cloud Finance V15.11 — Firebase Realtime Database Sync Module (WebSocket-Only, No Anonymous Auth)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getDatabase, ref, onValue, set, remove, get } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+import { getDatabase, ref, onValue, set, remove, get, forceWebSockets } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyBo9Wq8tNJ5UC0HULZaH2TjZDa6oBEQtl0",
@@ -14,6 +14,8 @@ const firebaseConfig = {
 
 try {
     const app = initializeApp(firebaseConfig);
+    // Force WebSocket transport so Firebase RTDB never spawns the legacy .lp?dframe=t unload iframe
+    try { if (typeof forceWebSockets === "function") forceWebSockets(); } catch (_) {}
     const db = getDatabase(app);
     window.firebaseDb = db; window.firebaseRef = ref; window.firebaseSet = set; window.firebaseRemove = remove; window.firebaseGet = get;
     // Anonymous Auth disabled by design (License-Key RTDB mode — zero HTTP 400 error)
