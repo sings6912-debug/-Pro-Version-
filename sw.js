@@ -1,8 +1,13 @@
-// Pro Cloud Finance V15.9 - Production Offline-First Service Worker (PWA + Webfonts Ready)
-const CACHE_NAME = 'pro-cloud-finance-v15.9';
+// Pro Cloud Finance V15.10 - Production Offline-First Service Worker (PWA + Webfonts Ready)
+const CACHE_NAME = 'pro-cloud-finance-v15.10';
 const CORE_ASSETS = [
     './',
     './index.html',
+    './app-core.js',
+    './app-themes-media.js',
+    './app-finance.js',
+    './app-pro-features.js',
+    './firebase-cloud.js',
     './manifest.json',
     './icon-192.png',
     './icon-512.png',
