@@ -1,13 +1,13 @@
-// Pro Cloud Finance V15.12 - Production Offline-First Service Worker (Network-First JS + PWA Ready)
-const CACHE_NAME = 'pro-cloud-finance-v15.12';
+// Pro Cloud Finance V16.0 - Production Offline-First Service Worker (Network-First JS + PWA Ready)
+const CACHE_NAME = 'pro-cloud-finance-v16.0';
 const CORE_ASSETS = [
     './',
     './index.html',
-    './app-core.js?v=15.12',
-    './app-themes-media.js?v=15.12',
-    './app-finance.js?v=15.12',
-    './app-pro-features.js?v=15.12',
-    './firebase-cloud.js?v=15.12',
+    './app-core.js?v=16.0',
+    './app-themes-media.js?v=16.0',
+    './app-finance.js?v=16.0',
+    './app-pro-features.js?v=16.0',
+    './firebase-cloud.js?v=16.0',
     './manifest.json',
     './icon-192.png',
     './icon-512.png',
@@ -50,6 +50,7 @@ self.addEventListener('fetch', (event) => {
     // Never intercept Firebase RTDB/Auth, Telegram API, or live exchange rate API calls
     if (
         url.includes('firebaseio.com') ||
+        url.includes('firebasedatabase.app') ||
         url.includes('googleapis.com/identitytoolkit') ||
         url.includes('securetoken.googleapis.com') ||
         url.includes('api.telegram.org') ||

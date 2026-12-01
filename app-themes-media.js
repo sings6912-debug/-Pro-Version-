@@ -1,4 +1,4 @@
-// Pro Cloud Finance V15.10 — Themes (36), Live FX, Avatar Cropper, Menu Icons, Music Studio, Quests, Calendar, Flex Card
+// Pro Cloud Finance V16.0 — Themes (36), Live FX, Avatar Cropper, Menu Icons, Music Studio, Quests, Calendar, Flex Card
 Object.assign(ProApp, {
     // ⚙️ CUSTOMIZATION & CONFIG
     switchSettingsTab: function(tabName) {

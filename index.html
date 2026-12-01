@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Pro Cloud Finance</title>
+        <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://www.gstatic.com https://*.firebaseio.com https://*.firebasedatabase.app; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss://*.firebaseio.com wss://*.firebasedatabase.app;">
     <meta name="theme-color" content="#1e3a8a">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1228,7 +1229,7 @@
             <button type="button" data-pin-key="0" onclick="ProApp.pressPin('0')" class="pin-key-btn h-16 rounded-full text-2xl font-bold transition active:scale-90 cursor-pointer">0</button>
             <button type="button" data-pin-key="back" onclick="ProApp.clearPin()" class="pin-key-btn h-16 bg-rose-500/25 text-rose-300 border border-rose-400/35 rounded-full text-lg font-bold transition active:scale-90 cursor-pointer"><i class="fa-solid fa-delete-left"></i></button>
         </div>
-        <p class="relative z-10 text-[10.5px] text-white/65 font-bold mt-6 text-center px-4">⌨️ អាចចុចលេខ 0–9 លើ Keyboard ផ្ទាល់បាន • v15.12</p>
+        <p class="relative z-10 text-[10.5px] text-white/65 font-bold mt-6 text-center px-4">⌨️ អាចចុចលេខ 0–9 លើ Keyboard ផ្ទាល់បាន • v16.0</p>
     </div>
 
     <!-- ✨ V12 CINEMATIC 28-THEME WELCOME INTRO OVERLAY (CLIENT-READY, 1-TAP SOUND & ENTER) -->
@@ -1680,7 +1681,7 @@
                         </div>
                     </div>
                     <div id="secBody-sec-accounts">
-                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dashboardCards"></div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="dashboardCards" data-no-i18n="1"></div>
                     </div>
                 </div>
 
@@ -1696,7 +1697,7 @@
                         </button>
                     </div>
                     <div id="secBody-sec-goals">
-                        <div id="goalsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                        <div id="goalsContainer" data-no-i18n="1" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
                     </div>
                 </div>
 
@@ -1715,7 +1716,7 @@
                         </button>
                     </div>
                     <div id="secBody-sec-budgets">
-                        <div id="budgetProgressContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                        <div id="budgetProgressContainer" data-no-i18n="1" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
                     </div>
                 </div>
 
@@ -1734,7 +1735,7 @@
                         </button>
                     </div>
                     <div id="secBody-sec-debts">
-                        <div id="debtsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                        <div id="debtsContainer" data-no-i18n="1" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
                     </div>
                 </div>
 
@@ -1892,7 +1893,7 @@
                 </div>
 
                 <!-- 📱 MOBILE CARDS VIEW (Swipe Right = Edit, Swipe Left = Delete, Tap = Action Sheet) -->
-                <div class="md:hidden space-y-2.5" id="mobileCardsContainer"></div>
+                <div class="md:hidden space-y-2.5" id="mobileCardsContainer" data-no-i18n="1"></div>
 
                 <!-- 💻 DESKTOP TABLE VIEW (Excel Sort & Filter + Resizable Columns & Drag-to-Scroll) -->
                 <div class="hidden md:block glass-panel rounded-2xl overflow-hidden">
@@ -1954,7 +1955,7 @@
                                     <th class="relative px-3 py-3 text-center text-xs font-bold min-w-[145px]">សកម្មភាព</th>
                                 </tr>
                             </thead>
-                            <tbody id="tableBody" class="divide-y divide-gray-50/50 dark:divide-white/5"></tbody>
+                            <tbody id="tableBody" data-no-i18n="1" class="divide-y divide-gray-50/50 dark:divide-white/5"></tbody>
                             <tfoot class="bg-slate-50/95 dark:bg-zinc-900/95 border-t border-gray-200/50 dark:border-white/10 sticky bottom-0 z-20 shadow-md backdrop-blur-md">
                                 <tr>
                                     <td colspan="7" class="px-4 py-3 text-[13px] font-bold text-slate-900 dark:text-slate-200 text-right whitespace-nowrap" data-i18n="tableTotalLabel">សរុប (រាយតាមខ្នាត):</td>
@@ -2031,7 +2032,7 @@
                                         <th class="px-4 py-2.5 text-right text-[10px] font-bold text-slate-800 dark:text-amber-300 uppercase">សមតុល្យ</th>
                                     </tr>
                                 </thead>
-                                <tbody id="repPeriodBody" class="divide-y divide-gray-50/50 dark:divide-white/5"></tbody>
+                                <tbody id="repPeriodBody" data-no-i18n="1" class="divide-y divide-gray-50/50 dark:divide-white/5"></tbody>
                             </table>
                         </div>
                     </div>
@@ -2048,7 +2049,7 @@
                                         <th class="px-4 py-2.5 text-right text-[10px] font-bold text-red-500 dark:text-rose-500 uppercase">ចំណាយ</th>
                                     </tr>
                                 </thead>
-                                <tbody id="repCatBody" class="divide-y divide-gray-50/50 dark:divide-white/5"></tbody>
+                                <tbody id="repCatBody" data-no-i18n="1" class="divide-y divide-gray-50/50 dark:divide-white/5"></tbody>
                             </table>
                         </div>
                     </div>
@@ -3667,7 +3668,7 @@
                     <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-amber-500/70"></span> ចាយមធ្យម</span>
                     <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded bg-rose-500/80"></span> ចាយច្រើន</span>
                 </div>
-                <div id="calDayDetailsBox" class="settings-card space-y-2">
+                <div id="calDayDetailsBox" data-no-i18n="1" class="settings-card space-y-2">
                     <div class="text-xs font-bold text-slate-400 text-center py-2">ចុចលើថ្ងៃណាមួយក្នុងប្រតិទិន ដើម្បីមើលប្រតិបត្តិការថ្ងៃនោះ</div>
                 </div>
             </div>
@@ -4353,12 +4354,12 @@
 
     <!-- MAIN JAVASCRIPT LOGIC (CLEAN NAMESPACE `ProApp`) -->
     <!-- MODULAR JAVASCRIPT FILES (Cleanly split from index.html for fast GitHub updates) -->
-    <script src="./app-core.js?v=15.12"></script>
-    <script src="./app-themes-media.js?v=15.12"></script>
-    <script src="./app-finance.js?v=15.12"></script>
-    <script src="./app-pro-features.js?v=15.12"></script>
+    <script src="./app-core.js?v=16.0"></script>
+    <script src="./app-themes-media.js?v=16.0"></script>
+    <script src="./app-finance.js?v=16.0"></script>
+    <script src="./app-pro-features.js?v=16.0"></script>
 
     <!-- Firebase Realtime Database Module (License-Key Mode, Safe Namespace Import) -->
-    <script type="module" src="./firebase-cloud.js?v=15.12"></script>
+    <script type="module" src="./firebase-cloud.js?v=16.0"></script>
 </body>
 </html>

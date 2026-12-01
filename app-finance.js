@@ -1,4 +1,4 @@
-// Pro Cloud Finance V15.10 — Dashboard, Charts, Accounts, Goals, Budgets, Debts, Transfer/Exchange, Reports, Excel Sort/Filter & Table
+// Pro Cloud Finance V16.0 — Dashboard, Charts, Accounts, Goals, Budgets, Debts, Transfer/Exchange, Reports, Excel Sort/Filter & In-Place Table
 Object.assign(ProApp, {
     // 🧭 SMOOTH TAB SWITCHING
     switchTab: function(tabId) {
@@ -314,12 +314,13 @@ Object.assign(ProApp, {
         const photoBtn = document.getElementById('maBtnPhoto');
         const photoBox = document.getElementById('maPhotoIconBox');
         const photoLbl = document.getElementById('maPhotoLabel');
+        const hasReceiptPhoto = !!(tx.hasReceipt || tx.receiptImg);
         if (photoBox) {
-            photoBox.className = tx.receiptImg
+            photoBox.className = hasReceiptPhoto
                 ? 'w-11 h-11 rounded-[14px] bg-emerald-500 text-white flex items-center justify-center text-lg shadow-sm'
                 : 'w-11 h-11 rounded-[14px] bg-sky-50 dark:bg-sky-900/20 text-sky-600 flex items-center justify-center text-lg shadow-sm border border-sky-200/70 dark:border-sky-800/50';
         }
-        if (photoLbl) photoLbl.textContent = tx.receiptImg ? 'មើលរូប' : 'ភ្ជាប់រូប';
+        if (photoLbl) photoLbl.textContent = hasReceiptPhoto ? 'មើលរូប' : 'ភ្ជាប់រូប';
         if (photoBtn) photoBtn.onclick = () => { ProApp.closeMobileActionSheet(); ProApp.openPhotoViewer(id); };
     },
     closeMobileActionSheet: function() {
@@ -344,8 +345,9 @@ Object.assign(ProApp, {
         document.getElementById('meExp').value = tx.exp || 0;
         const pStatus = document.getElementById('mePhotoStatus');
         const pViewBtn = document.getElementById('meBtnViewPhoto');
-        if (pStatus) pStatus.textContent = tx.receiptImg ? '✅ មានរូបវិក្កយបត្រភ្ជាប់រួច' : 'គ្មានរូបវិក្កយបត្រភ្ជាប់';
-        if (pViewBtn) pViewBtn.classList.toggle('hidden', !tx.receiptImg);
+        const hasReceiptPhoto = !!(tx.hasReceipt || tx.receiptImg);
+        if (pStatus) pStatus.textContent = hasReceiptPhoto ? '✅ មានរូបវិក្កយបត្រភ្ជាប់រួច' : 'គ្មានរូបវិក្កយបត្រភ្ជាប់';
+        if (pViewBtn) pViewBtn.classList.toggle('hidden', !hasReceiptPhoto);
         document.getElementById('mobileEditModal').classList.remove('hidden');
     },
     closeMobileEditModal: function() { document.getElementById('mobileEditModal')?.classList.add('hidden'); },
@@ -365,7 +367,7 @@ Object.assign(ProApp, {
         const reader = new FileReader();
         reader.onload = function(e) {
             const img = new Image();
-            img.onload = function() {
+            img.onload = async function() {
                 const maxDim = 800;
                 let w = img.width, h = img.height;
                 if (w > maxDim || h > maxDim) {
@@ -375,9 +377,12 @@ Object.assign(ProApp, {
                 const canvas = document.createElement('canvas');
                 canvas.width = w; canvas.height = h;
                 canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-                tx.receiptImg = canvas.toDataURL('image/jpeg', 0.65);
+                const compressedUrl = canvas.toDataURL('image/jpeg', 0.65);
+                await ProApp.saveReceiptToDB(txId, compressedUrl);
+                delete tx.receiptImg;
+                tx.hasReceipt = true;
                 ProApp.syncTxWrite(tx, false).then(() => {
-                    ProApp.showToast('📷 បានភ្ជាប់រូបវិក្កយបត្រជោគជ័យ!', 'success');
+                    ProApp.showToast('📷 បានភ្ជាប់រូបវិក្កយបត្រជោគជ័យ (IndexedDB)!', 'success');
                     if (ProApp.currentEditMobileId === txId) {
                         const ps = document.getElementById('mePhotoStatus');
                         const pv = document.getElementById('meBtnViewPhoto');
@@ -386,7 +391,7 @@ Object.assign(ProApp, {
                     }
                     if (ProApp.photoViewerTxId === txId) {
                         const imgEl = document.getElementById('photoViewerImg');
-                        if (imgEl) imgEl.src = tx.receiptImg;
+                        if (imgEl) imgEl.src = compressedUrl;
                     }
                 });
             };
@@ -394,25 +399,32 @@ Object.assign(ProApp, {
         };
         reader.readAsDataURL(file);
     },
-    openPhotoViewer: function(txId) {
+    openPhotoViewer: async function(txId) {
         const tx = ProApp.state.transactions.find(t => t.id === txId);
-        if (!tx || !tx.receiptImg) {
+        if (!tx) return;
+        let dataUrl = tx.receiptImg || '';
+        if (!dataUrl && tx.hasReceipt) {
+            dataUrl = await ProApp.getReceiptFromDB(txId);
+        }
+        if (!dataUrl) {
             ProApp.triggerReceiptPhotoUpload(txId);
             return;
         }
         ProApp.photoViewerTxId = txId;
         const imgEl = document.getElementById('photoViewerImg');
-        if (imgEl) imgEl.src = tx.receiptImg;
+        if (imgEl) imgEl.src = dataUrl;
         document.getElementById('photoLightboxModal')?.classList.remove('hidden');
     },
     closePhotoViewer: function() {
         document.getElementById('photoLightboxModal')?.classList.add('hidden');
         ProApp.photoViewerTxId = null;
     },
-    removeReceiptPhoto: function(txId) {
+    removeReceiptPhoto: async function(txId) {
         const tx = ProApp.state.transactions.find(t => t.id === txId);
         if (!tx) return;
         delete tx.receiptImg;
+        delete tx.hasReceipt;
+        await ProApp.deleteReceiptFromDB(txId);
         ProApp.syncTxWrite(tx, false);
         ProApp.closePhotoViewer();
         if (ProApp.currentEditMobileId === txId) {
@@ -536,8 +548,15 @@ Object.assign(ProApp, {
         if (Array.isArray(ProApp.state.hiddenAccounts)) {
             ProApp.state.hiddenAccounts = ProApp.state.hiddenAccounts.map(a => a === oldVal ? val : a);
         }
-        ProApp.renderAccountsList(); ProApp.renderFilterAccounts(); ProApp.renderTable(); ProApp.updateDashboard();
-        ProApp.saveLocalCache(); ProApp.manualCloudSync('push', true);
+        const txMap = {};
+        (ProApp.state.transactions || []).forEach(t => { if (t && t.id) txMap[t.id] = ProApp.sanitizeForCloud(t); });
+        ProApp.writeCloudNode('transactions', txMap);
+        ProApp.writeCloudNode('budgets', ProApp.state.budgets || []);
+        ProApp.writeCloudNode('goals', ProApp.state.goals || []);
+        ProApp.writeCloudNode('shortcuts', ProApp.state.shortcuts || []);
+        ProApp.writeCloudNode('recurrings', ProApp.state.recurrings || []);
+        ProApp.writeCloudNode('debts', ProApp.state.debts || []);
+        ProApp.saveAccountsToCloud(); ProApp.renderAccountsList();
         ProApp.showToast(`បានប្តូរឈ្មោះគណនីទៅ «${val}» ទាំងអស់!`, 'success');
     },
     deleteAccount: function(i) {
@@ -699,8 +718,15 @@ Object.assign(ProApp, {
             ProApp.state.currencyRates[val] = ProApp.state.currencyRates[oldVal];
             delete ProApp.state.currencyRates[oldVal];
         }
-        ProApp.renderCurrenciesList(); ProApp.renderTable(); ProApp.updateDashboard();
-        ProApp.saveLocalCache(); ProApp.manualCloudSync('push', true);
+        const txMap = {};
+        (ProApp.state.transactions || []).forEach(t => { if (t && t.id) txMap[t.id] = ProApp.sanitizeForCloud(t); });
+        ProApp.writeCloudNode('transactions', txMap);
+        ProApp.writeCloudNode('budgets', ProApp.state.budgets || []);
+        ProApp.writeCloudNode('goals', ProApp.state.goals || []);
+        ProApp.writeCloudNode('shortcuts', ProApp.state.shortcuts || []);
+        ProApp.writeCloudNode('recurrings', ProApp.state.recurrings || []);
+        ProApp.writeCloudNode('debts', ProApp.state.debts || []);
+        ProApp.saveCurrenciesToCloud(); ProApp.renderCurrenciesList();
         ProApp.showToast(`បានប្តូរឈ្មោះខ្នាតទៅ «${val}» ទាំងអស់!`, 'success');
     },
     deleteCurrency: function(i) {
@@ -756,8 +782,13 @@ Object.assign(ProApp, {
         (ProApp.state.budgets || []).forEach(b => { if (b.cat === oldVal) b.cat = val; });
         (ProApp.state.shortcuts || []).forEach(s => { if (s.cat === oldVal) s.cat = val; });
         (ProApp.state.recurrings || []).forEach(r => { if (r.cat === oldVal) r.cat = val; });
-        ProApp.renderCategoriesList(); ProApp.renderTable(); ProApp.updateDashboard();
-        ProApp.saveLocalCache(); ProApp.manualCloudSync('push', true);
+        const txMap = {};
+        (ProApp.state.transactions || []).forEach(t => { if (t && t.id) txMap[t.id] = ProApp.sanitizeForCloud(t); });
+        ProApp.writeCloudNode('transactions', txMap);
+        ProApp.writeCloudNode('budgets', ProApp.state.budgets || []);
+        ProApp.writeCloudNode('shortcuts', ProApp.state.shortcuts || []);
+        ProApp.writeCloudNode('recurrings', ProApp.state.recurrings || []);
+        ProApp.saveCategoriesToCloud(); ProApp.renderCategoriesList();
         ProApp.showToast(`បានប្តូរឈ្មោះប្រភេទទៅ «${val}» ទាំងអស់!`, 'success');
     },
     deleteCategory: function(i) {
@@ -3431,7 +3462,7 @@ Object.assign(ProApp, {
                 const isInc = tx.inc > 0;
                 const displayAmt = isInc ? tx.inc : tx.exp;
                 const isChecked = ProApp.selectedTxIds.has(tx.id);
-                const hasPhoto = !!tx.receiptImg;
+                const hasPhoto = !!(tx.hasReceipt || tx.receiptImg);
                 const pairBadge = tx.pairId ? ' <span class="text-[9px] text-purple-500" title="ភ្ជាប់គូផ្ទេរ/ប្តូរប្រាក់">🔗</span>' : '';
 
                 // 📱 MOBILE SWIPEABLE CARD
@@ -3568,15 +3599,56 @@ Object.assign(ProApp, {
         if (totExpCell) totExpCell.innerHTML = expText || `<div class="font-bold text-red-500 dark:text-rose-400">$ 0.00</div>`;
     },
 
+    updateTableTotalsOnly: function() {
+        const baseRows = ProApp.getBaseFilteredTransactions();
+        const tagRows = ProApp.activeTxTag
+            ? baseRows.filter(tx => ProApp.extractTags((tx.desc || '') + ' ' + (tx.cat || '')).includes(ProApp.activeTxTag))
+            : baseRows;
+        const filteredRows = tagRows.filter(tx => ProApp.matchesExcelColumnFilters(tx, null));
+        let totals = {};
+        ProApp.state.currencies.forEach(c => totals[c] = { in: 0, out: 0 });
+        let summaryIncUSD = 0, summaryExpUSD = 0;
+        filteredRows.forEach(tx => {
+            if (!ProApp.isInternalMovement(tx)) {
+                summaryIncUSD += ProApp.toUSD(tx.inc, tx.cur);
+                summaryExpUSD += ProApp.toUSD(tx.exp, tx.cur);
+            }
+            const curKey = tx.cur || 'USD';
+            if (!totals[curKey]) totals[curKey] = { in: 0, out: 0 };
+            totals[curKey].in += (tx.inc || 0); totals[curKey].out += (tx.exp || 0);
+        });
+        const todayIncEl = document.getElementById('todayIncText');
+        const todayExpEl = document.getElementById('todayExpText');
+        const todaySavingsEl = document.getElementById('todaySavingsRate');
+        if (todayIncEl) todayIncEl.textContent = ProApp.formatMoney(summaryIncUSD, 'USD');
+        if (todayExpEl) todayExpEl.textContent = ProApp.formatMoney(summaryExpUSD, 'USD');
+        if (todaySavingsEl) {
+            const savingsPct = summaryIncUSD > 0 ? Math.max(0, Math.round(((summaryIncUSD - summaryExpUSD) / summaryIncUSD) * 100)) : 0;
+            todaySavingsEl.textContent = savingsPct + '%';
+        }
+        let incText = '', expText = '';
+        Object.keys(totals).forEach(c => {
+            if (totals[c].in > 0) incText += `<div class="font-bold text-green-600 dark:text-emerald-400">${ProApp.formatMoney(totals[c].in, c)}</div>`;
+            if (totals[c].out > 0) expText += `<div class="font-bold text-red-500 dark:text-rose-400">${ProApp.formatMoney(totals[c].out, c)}</div>`;
+        });
+        const totIncCell = document.getElementById('totIncCell');
+        const totExpCell = document.getElementById('totExpCell');
+        if (totIncCell) totIncCell.innerHTML = incText || `<div class="font-bold text-green-600 dark:text-emerald-400">$ 0.00</div>`;
+        if (totExpCell) totExpCell.innerHTML = expText || `<div class="font-bold text-red-500 dark:text-rose-400">$ 0.00</div>`;
+    },
     updateTx: function(id, field, val) {
         const tx = ProApp.state.transactions.find(t => t.id === id);
         if (tx) {
+            let needFullRender = (field === 'date');
             if (field === 'inc' || field === 'exp') {
                 if (String(val).includes('•')) return;
                 const prevDebtPay = (tx.debtId && !tx.debtInit) ? (Number(tx.debtPayAmt) || Number(tx.inc) || Number(tx.exp) || 0) : 0;
                 const parsed = ProApp.parseSmartAmount(val);
                 tx[field] = parsed.amount;
-                if (parsed.hasCurrencyStr) { tx.cur = parsed.isUSD ? 'USD' : 'KHR'; }
+                if (parsed.hasCurrencyStr) {
+                    tx.cur = parsed.isUSD ? 'USD' : 'KHR';
+                    needFullRender = true;
+                }
                 if (tx.debtId && !tx.debtInit) {
                     const nextDebtPay = tx.inc > 0 ? tx.inc : tx.exp;
                     const diff = Math.round((nextDebtPay - prevDebtPay) * 100) / 100;
@@ -3595,11 +3667,18 @@ Object.assign(ProApp, {
                         partner.cur = tx.cur;
                         if (partner.pairRole === 'in') { partner.inc = amt; partner.exp = 0; }
                         else { partner.exp = amt; partner.inc = 0; }
+                        needFullRender = true;
                         ProApp.syncTxWrite(partner, false);
                     }
                 }
             }
-            ProApp.syncTxWrite(tx, false);
+            if (!needFullRender) {
+                ProApp.syncTxWrite({ ...tx, _skipFullTableRender: true }, false);
+                ProApp.updateTableTotalsOnly();
+                ProApp.renderTxTagsBar();
+            } else {
+                ProApp.syncTxWrite(tx, false);
+            }
         }
     },
     confirmDelete: function(id) {

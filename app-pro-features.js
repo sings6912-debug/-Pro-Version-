@@ -1,4 +1,4 @@
-// Pro Cloud Finance V15.10 — V13 UI Studio, V15.7/V15.8 Pro Features & App Bootstrap
+// Pro Cloud Finance V16.0 — V13 UI Studio, V15.7/V15.8 Pro Features & App Bootstrap
 Object.assign(ProApp, {
     // =========================================================
     // 🌟 V13 ULTIMATE UI STUDIO ENGINES
@@ -1999,6 +1999,14 @@ Object.assign(ProApp, {
     try { if (sessionStorage.getItem('procloud_insight_hidden') === '1') document.getElementById('smartInsightContainer')?.classList.add('hidden'); } catch (e) {}
     if (window.innerWidth > 768) { ProApp.initResizers(); ProApp.initDesktopDragScroll(); }
     ProApp.loadLocalMp3sFromDB();
+    // Migrate any legacy Base64 receiptImg from local cache into IndexedDB
+    (ProApp.state.transactions || []).forEach(tx => {
+        if (tx && tx.receiptImg) {
+            ProApp.saveReceiptToDB(tx.id, tx.receiptImg);
+            tx.hasReceipt = true;
+            delete tx.receiptImg;
+        }
+    });
     if (ProApp.state.licenseKey && !ProApp.hasPinEnabled()) {
         if (localStorage.getItem('finance_setup_done') === '1' || (ProApp.state.transactions || []).length > 0) {
             ProApp.safeLocalSet('finance_setup_done', '1');

@@ -1,4 +1,4 @@
-// Pro Cloud Finance V15.12 — Core Engine (State, Sync, i18n, Calculator, Voice, Bank Parser, License, PIN)
+// Pro Cloud Finance V16.0 — Core Engine (Zero-Eval Math, IndexedDB Receipts, Hardened PIN, Sync, i18n, Bank Parser)
 const ProApp = {
     state: {
         licenseKey: '',
@@ -86,6 +86,73 @@ const ProApp = {
     isSyncingNow: false,
     uiWriteLockUntil: 0,
     uiCloudSyncTimer: null,
+    serverTimeOffset: 0,
+    getServerNowMs: function() {
+        return Date.now() + (Number(ProApp.serverTimeOffset) || 0);
+    },
+    escapeAttr: function(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    },
+    // 🗄️ V16.0 INDEXEDDB RECEIPT PHOTO STORE (Prevents Firebase RTDB Bloat!)
+    openReceiptDB: function() {
+        return new Promise((resolve) => {
+            if (!window.indexedDB) { resolve(null); return; }
+            try {
+                const req = indexedDB.open('ProCloudReceiptDB', 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('receipts')) {
+                        db.createObjectStore('receipts', { keyPath: 'id' });
+                    }
+                };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => resolve(null);
+            } catch (e) { resolve(null); }
+        });
+    },
+    saveReceiptToDB: async function(txId, dataUrl) {
+        if (!txId || !dataUrl) return false;
+        const db = await ProApp.openReceiptDB();
+        if (!db) return false;
+        return new Promise((resolve) => {
+            try {
+                const tx = db.transaction('receipts', 'readwrite');
+                tx.objectStore('receipts').put({ id: txId, dataUrl: dataUrl, updatedAt: Date.now() });
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => resolve(false);
+            } catch (e) { resolve(false); }
+        });
+    },
+    getReceiptFromDB: async function(txId) {
+        if (!txId) return '';
+        const db = await ProApp.openReceiptDB();
+        if (!db) return '';
+        return new Promise((resolve) => {
+            try {
+                const tx = db.transaction('receipts', 'readonly');
+                const req = tx.objectStore('receipts').get(txId);
+                req.onsuccess = () => resolve((req.result && req.result.dataUrl) || '');
+                req.onerror = () => resolve('');
+            } catch (e) { resolve(''); }
+        });
+    },
+    deleteReceiptFromDB: async function(txId) {
+        if (!txId) return;
+        const db = await ProApp.openReceiptDB();
+        if (!db) return;
+        try {
+            const tx = db.transaction('receipts', 'readwrite');
+            tx.objectStore('receipts').delete(txId);
+        } catch (e) {}
+    },
+    clearAllReceiptsDB: async function() {
+        const db = await ProApp.openReceiptDB();
+        if (!db) return;
+        try {
+            const tx = db.transaction('receipts', 'readwrite');
+            tx.objectStore('receipts').clear();
+        } catch (e) {}
+    },
     safeLocalSet: function(key, val) {
         try {
             localStorage.setItem(key, val);
@@ -494,7 +561,6 @@ const ProApp = {
             currencyRates: ProApp.state.currencyRates || { USD: 1, KHR: ProApp.state.exchangeRate || 4100 },
             hiddenAccounts: ProApp.state.hiddenAccounts || [],
             pinCode: ProApp.state.pinCode || '',
-            tgBotToken: ProApp.state.tgBotToken || '',
             tgChatId: ProApp.state.tgChatId || '',
             tgAutoNotify: !!ProApp.state.tgAutoNotify,
             bonusXp: Number(ProApp.state.bonusXp) || 0,
@@ -524,7 +590,12 @@ const ProApp = {
         if (tx.debtId) cleanObj.debtId = tx.debtId;
         if (tx.debtPayAmt > 0) cleanObj.debtPayAmt = Number(tx.debtPayAmt);
         if (tx.debtInit) cleanObj.debtInit = true;
-        if (tx.receiptImg) cleanObj.receiptImg = tx.receiptImg;
+        if (tx.receiptImg) {
+            cleanObj.hasReceipt = true;
+            ProApp.saveReceiptToDB(cleanObj.id, tx.receiptImg);
+        } else if (tx.hasReceipt) {
+            cleanObj.hasReceipt = true;
+        }
         const cleanTx = ProApp.sanitizeForCloud(cleanObj);
         if (ProApp.state.deletedTxIds && ProApp.state.deletedTxIds[cleanTx.id]) {
             delete ProApp.state.deletedTxIds[cleanTx.id];
@@ -533,7 +604,7 @@ const ProApp = {
         if (idx >= 0) ProApp.state.transactions[idx] = cleanTx;
         else ProApp.state.transactions.push(cleanTx);
         ProApp.saveLocalCache();
-        ProApp.renderTable();
+        if (!tx._skipFullTableRender) ProApp.renderTable();
         ProApp.updateDashboard();
 
         if (notifyTelegram && ProApp.state.tgAutoNotify && ProApp.state.tgBotToken && ProApp.state.tgChatId) {
@@ -572,9 +643,11 @@ const ProApp = {
         if (idOrAll === 'ALL') {
             ProApp.recordDeletedTxIds((ProApp.state.transactions || []).map(t => t.id));
             ProApp.state.transactions = [];
+            ProApp.clearAllReceiptsDB();
         } else {
             ProApp.recordDeletedTxIds([idOrAll]);
             ProApp.state.transactions = ProApp.state.transactions.filter(t => t.id !== idOrAll);
+            ProApp.deleteReceiptFromDB(idOrAll);
         }
         ProApp.saveLocalCache();
         ProApp.renderTable();
@@ -1124,7 +1197,10 @@ const ProApp = {
                 const p = node.parentElement;
                 if (!p) return NodeFilter.FILTER_REJECT;
                 const tag = p.tagName;
-                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA') return NodeFilter.FILTER_REJECT;
+                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'OPTION') return NodeFilter.FILTER_REJECT;
+                if (p.closest('[data-no-i18n], #tableBody, #mobileCardsContainer, #dashboardCards, #goalsContainer, #budgetProgressContainer, #debtsContainer, #repPeriodBody, #repCatBody, #calDayDetailsBox')) {
+                    return NodeFilter.FILTER_REJECT;
+                }
                 return NodeFilter.FILTER_ACCEPT;
             }
         });
@@ -1309,9 +1385,7 @@ const ProApp = {
             });
             if (assertion) {
                 ProApp.playChimeSound();
-                document.getElementById('pinLockOverlay')?.classList.add('hidden');
-                ProApp.state.enteredPin = '';
-                ProApp.updatePinDots();
+                ProApp.unlockAppAfterPin();
                 if (ProApp.state.welcomeEnabled !== false) ProApp.showWelcomeIntro(true);
                 else ProApp.showToast('🪪 ដោះសោរដោយ FaceID / ក្រយៅដៃជោគជ័យ!', 'success');
             }
@@ -1748,7 +1822,51 @@ const ProApp = {
         }).catch(() => ProApp.showToast('មានបញ្ហាក្នុងការបង្កើតរូបភាព', 'error'));
     },
 
-    // 🧮 SMART CALCULATOR & AMOUNT PARSER (Supports: 10k+5000-1$, 2$+5000, 1$*200, 5000r, 1m, ៥ពាន់)
+    // 🧮 ZERO-EVAL SAFE ARITHMETIC PARSER (Supports: 10k+5000-1$, 2$+5000, 1$*200, 5000r, 1m, ៥ពាន់)
+    evalSafeArithmetic: function(rawExpr) {
+        const clean = String(rawExpr || '').replace(/[^0-9.+\-*/()]/g, '').replace(/[+\-*/]+$/, '');
+        if (!clean) return NaN;
+        let pos = 0;
+        const peek = () => clean[pos] || '';
+        const consume = () => clean[pos++] || '';
+        const parseExpr = () => {
+            let left = parseTerm();
+            while (peek() === '+' || peek() === '-') {
+                const op = consume();
+                const right = parseTerm();
+                if (!isFinite(right)) return NaN;
+                left = op === '+' ? (left + right) : (left - right);
+            }
+            return left;
+        };
+        const parseTerm = () => {
+            let left = parseFactor();
+            while (peek() === '*' || peek() === '/') {
+                const op = consume();
+                const right = parseFactor();
+                if (!isFinite(right) || (op === '/' && right === 0)) return NaN;
+                left = op === '*' ? (left * right) : (left / right);
+            }
+            return left;
+        };
+        const parseFactor = () => {
+            if (peek() === '+') { consume(); return parseFactor(); }
+            if (peek() === '-') { consume(); return -parseFactor(); }
+            if (peek() === '(') {
+                consume();
+                const val = parseExpr();
+                if (peek() === ')') consume();
+                return val;
+            }
+            let numStr = '';
+            while ((peek() >= '0' && peek() <= '9') || peek() === '.') {
+                numStr += consume();
+            }
+            return numStr ? parseFloat(numStr) : NaN;
+        };
+        const res = parseExpr();
+        return pos === clean.length ? res : NaN;
+    },
     parseSmartAmount: function(val) {
         if (typeof val === 'number') return { amount: val, isUSD: false, hasCurrencyStr: false };
         if (!val) return { amount: 0, isUSD: false, hasCurrencyStr: false };
@@ -1761,7 +1879,6 @@ const ProApp = {
         const hasMathOp = /[+\-*/()]/.test(str.replace(/^-/, ''));
         const hasAddSubOp = /[+\-]/.test(str.replace(/^-/, ''));
 
-        // Only treat bare numbers >= 100 as KHR when added/subtracted with a USD term (not multiplied like 1$*200)
         const withoutUsdTerms = str.replace(/(?:\$|usd)\s*\d+(?:\.\d+)?/g, '').replace(/\d+(?:\.\d+)?\s*(?:\$|ដុល្លារ|usd)/g, '');
         const hasBareKHRNumber = hasUSDToken && hasAddSubOp && (withoutUsdTerms.match(/\d+(?:\.\d+)?/g) || []).some(n => parseFloat(n) >= 100);
         const isMixedToKHR = hasUSDToken && (hasKHRToken || hasBareKHRNumber);
@@ -1770,7 +1887,6 @@ const ProApp = {
 
         try {
             let expr = str.replace(/\s+/g, '');
-            // Convert words & suffixes (supports both 1$ and $1) into numeric multipliers
             if (isMixedToKHR) {
                 expr = expr.replace(/(?:\$|usd)(\d+(?:\.\d+)?)/g, `($1*${rate})`);
                 expr = expr.replace(/(\d+(?:\.\d+)?)(?:\$|ដុល្លារ|usd)/g, `($1*${rate})`);
@@ -1783,20 +1899,16 @@ const ProApp = {
             expr = expr.replace(/(៛|រៀល|khr|r)/g, '');
 
             if (hasMathOp || /[()]/.test(expr)) {
-                const safeExpr = expr.replace(/[^0-9.+\-*/()]/g, '');
-                if (safeExpr) {
-                    const computed = Function('"use strict";return (' + safeExpr + ')')();
-                    if (typeof computed === 'number' && isFinite(computed)) {
-                        return { amount: Math.max(0, Math.round(computed * 100) / 100), isUSD: isUSD, hasCurrencyStr: hasCurrencyStr };
-                    }
+                const computed = ProApp.evalSafeArithmetic(expr);
+                if (typeof computed === 'number' && isFinite(computed)) {
+                    return { amount: Math.max(0, Math.round(computed * 100) / 100), isUSD: isUSD, hasCurrencyStr: hasCurrencyStr };
                 }
             }
 
             const simpleNum = parseFloat(expr.replace(/[^0-9.]/g, ''));
             return { amount: isNaN(simpleNum) ? 0 : simpleNum, isUSD: isUSD, hasCurrencyStr: hasCurrencyStr };
         } catch (e) {
-            const fallback = parseFloat(str.replace(/[^0-9.]/g, ''));
-            return { amount: isNaN(fallback) ? 0 : fallback, isUSD: isUSD, hasCurrencyStr: hasCurrencyStr };
+            return { amount: 0, isUSD: isUSD, hasCurrencyStr: hasCurrencyStr };
         }
     },
 
@@ -2306,13 +2418,14 @@ const ProApp = {
     calculateRemainingDays: function(expiryDateStr) {
         if (!expiryDateStr || expiryDateStr === 'LIFETIME') return 'LIFETIME';
         const expDate = new Date(expiryDateStr + 'T23:59:59');
-        return Math.ceil((expDate - new Date()) / (1000 * 60 * 60 * 24));
+        return Math.ceil((expDate - new Date(ProApp.getServerNowMs())) / (1000 * 60 * 60 * 24));
     },
     checkLicenseValidity: function(licObj) {
         if (!licObj) return { valid: false, reason: 'NOT_FOUND' };
         if (licObj.status !== 'ACTIVE') return { valid: false, reason: 'INACTIVE' };
         if (licObj.expiryDate === 'LIFETIME') return { valid: true, reason: 'LIFETIME', remainingDays: 'LIFETIME' };
-        const todayStr = ProApp.getLocalDateStr();
+        const serverNow = new Date(ProApp.getServerNowMs());
+        const todayStr = ProApp.getLocalDateStr(serverNow);
         if (todayStr > licObj.expiryDate) return { valid: false, reason: 'EXPIRED' };
         return { valid: true, reason: 'ACTIVE', remainingDays: ProApp.calculateRemainingDays(licObj.expiryDate) };
     },
@@ -2431,12 +2544,44 @@ const ProApp = {
         return p.length === 4 || p.startsWith('sha256:') || p.startsWith('fnv:');
     },
     bioAutoPrompted: false,
+    pinFailedAttempts: 0,
+    pinLockoutUntil: 0,
+    _lockedVault: null,
+    redactStateWhileLocked: function() {
+        if (ProApp._lockedVault) return;
+        ProApp._lockedVault = {
+            transactions: ProApp.state.transactions || [],
+            tgBotToken: ProApp.state.tgBotToken || '',
+            tgChatId: ProApp.state.tgChatId || ''
+        };
+        ProApp.state.transactions = [];
+        ProApp.state.tgBotToken = '';
+        ProApp.state.tgChatId = '';
+    },
+    unlockAppAfterPin: function() {
+        ProApp.pinFailedAttempts = 0;
+        ProApp.pinLockoutUntil = 0;
+        if (ProApp._lockedVault) {
+            if (ProApp.state.transactions.length === 0 && ProApp._lockedVault.transactions.length > 0) {
+                ProApp.state.transactions = ProApp._lockedVault.transactions;
+            }
+            if (!ProApp.state.tgBotToken) ProApp.state.tgBotToken = ProApp._lockedVault.tgBotToken;
+            if (!ProApp.state.tgChatId) ProApp.state.tgChatId = ProApp._lockedVault.tgChatId;
+            ProApp._lockedVault = null;
+        }
+        document.getElementById('pinLockOverlay')?.classList.add('hidden');
+        ProApp.state.enteredPin = '';
+        ProApp.updatePinDots();
+        ProApp.renderTable();
+        ProApp.updateDashboard();
+    },
     checkPinLock: function() {
         ProApp.applyThemedPinLock();
         const el = document.getElementById('pinLockOverlay');
         if (!el) return;
         ProApp.updateBiometricUI();
         if (ProApp.hasPinEnabled()) {
+            ProApp.redactStateWhileLocked();
             el.classList.remove('hidden');
             ProApp.updatePinDots();
             ProApp.focusPinInput(false);
@@ -2448,10 +2593,15 @@ const ProApp = {
                 }, 420);
             }
         } else {
-            el.classList.add('hidden');
+            ProApp.unlockAppAfterPin();
         }
     },
     pressPin: function(digit) {
+        if (ProApp.pinLockoutUntil && Date.now() < ProApp.pinLockoutUntil) {
+            const sec = Math.ceil((ProApp.pinLockoutUntil - Date.now()) / 1000);
+            ProApp.showToast(`⏳ សូមរង់ចាំ ${sec} វិនាទីទៀតមុននឹងសាកល្បងម្តងទៀត!`, 'error');
+            return;
+        }
         ProApp.vibrate(20); ProApp.playThemeSound('tap');
         if (ProApp.state.enteredPin.length < 4) {
             ProApp.state.enteredPin += digit;
@@ -2466,20 +2616,25 @@ const ProApp = {
                     } else if (stored.length === 4) {
                         matched = (attempt === stored);
                         if (matched) {
-                            // Silently upgrade legacy plaintext PIN to SHA-256
                             ProApp.state.pinCode = await ProApp.hashPin(attempt);
                             ProApp.saveUiConfigToCloud();
                         }
                     }
                     if (matched) {
                         ProApp.playChimeSound();
-                        document.getElementById('pinLockOverlay').classList.add('hidden');
-                        ProApp.state.enteredPin = '';
+                        ProApp.unlockAppAfterPin();
                         if (ProApp.state.welcomeEnabled !== false) ProApp.showWelcomeIntro(true);
                         else ProApp.showToast('ស្វាគមន៍! បានដោះសោរដោយជោគជ័យ', 'success');
                     } else {
                         ProApp.vibrate(100);
-                        ProApp.showToast('លេខកូដ PIN មិនត្រឹមត្រូវទេ!', 'error');
+                        ProApp.pinFailedAttempts = (ProApp.pinFailedAttempts || 0) + 1;
+                        if (ProApp.pinFailedAttempts >= 5) {
+                            ProApp.pinLockoutUntil = Date.now() + 30000;
+                            ProApp.pinFailedAttempts = 0;
+                            ProApp.showToast('🔒 បញ្ចូលខុស ៥ ដង! សូមរង់ចាំ ៣០ វិនាទី', 'error');
+                        } else {
+                            ProApp.showToast('លេខកូដ PIN មិនត្រឹមត្រូវទេ!', 'error');
+                        }
                         ProApp.state.enteredPin = '';
                         ProApp.updatePinDots();
                     }
