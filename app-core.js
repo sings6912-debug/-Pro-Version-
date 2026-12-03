@@ -1,4 +1,4 @@
-// Pro Cloud Finance V16.0 — Core Engine (Zero-Eval Math, IndexedDB Receipts, Hardened PIN, Sync, i18n, Bank Parser)
+// Pro Cloud Finance V16.2 — Core Engine (Zero-Eval Math, IndexedDB Receipts, Hardened PIN, Sync, i18n, Bank Parser)
 const ProApp = {
     state: {
         licenseKey: '',
@@ -330,6 +330,98 @@ const ProApp = {
         const key = lKey || ProApp.state.licenseKey || localStorage.getItem('finance_client_license_key') || 'GUEST';
         return `finance_pending_sync_${key}`;
     },
+    // 🛡️ V16.2 NON-DESTRUCTIVE CLOUD SNAPSHOT MERGE (Prevents stale Cloud data from wiping newer local rows!)
+    mergeCloudTransactionsSnapshot: function(cloudObj) {
+        const deletedMap = ProApp.state.deletedTxIds || {};
+        const txMap = new Map();
+        const cloudIds = new Set();
+        if (cloudObj && typeof cloudObj === 'object') {
+            Object.keys(cloudObj).forEach(k => {
+                if (deletedMap[k]) return;
+                cloudIds.add(k);
+                const row = { id: k, ...cloudObj[k] };
+                if (row.receiptImg) {
+                    ProApp.saveReceiptToDB(k, row.receiptImg);
+                    row.hasReceipt = true;
+                    delete row.receiptImg;
+                }
+                txMap.set(k, row);
+            });
+        }
+        const localOnlyToPush = [];
+        (ProApp.state.transactions || []).forEach(localTx => {
+            if (!localTx || !localTx.id || deletedMap[localTx.id]) return;
+            const cloudTx = txMap.get(localTx.id);
+            if (!cloudTx) {
+                txMap.set(localTx.id, localTx);
+                localOnlyToPush.push(localTx);
+            } else if ((Number(localTx.updatedAt) || 0) > (Number(cloudTx.updatedAt) || 0)) {
+                txMap.set(localTx.id, localTx);
+                localOnlyToPush.push(localTx);
+            }
+        });
+        ProApp.state.transactions = Array.from(txMap.values());
+        if (localOnlyToPush.length > 0 && window.firebaseDb && window.firebaseRef && window.firebaseSet && navigator.onLine) {
+            localOnlyToPush.forEach(tx => {
+                window.firebaseSet(
+                    window.firebaseRef(window.firebaseDb, ProApp.getCloudPath('transactions/' + tx.id)),
+                    ProApp.sanitizeForCloud(tx)
+                ).catch(() => ProApp.markPendingSync());
+            });
+        }
+    },
+    mergeCloudArrayList: function(localArr, cloudRaw) {
+        const cloudArr = cloudRaw ? (Array.isArray(cloudRaw) ? cloudRaw : Object.values(cloudRaw)) : [];
+        return [...new Set([...(localArr || []), ...cloudArr])].filter(Boolean);
+    },
+    mergeCloudEntityList: function(localArr, cloudRaw) {
+        const cloudArr = cloudRaw ? (Array.isArray(cloudRaw) ? cloudRaw : Object.values(cloudRaw)) : [];
+        const map = new Map();
+        cloudArr.forEach(item => { if (item && item.id) map.set(item.id, item); });
+        (localArr || []).forEach(item => {
+            if (!item || !item.id) return;
+            const existing = map.get(item.id);
+            if (!existing || (Number(item.updatedAt) || 0) >= (Number(existing.updatedAt) || 0)) {
+                map.set(item.id, item);
+            }
+        });
+        return Array.from(map.values());
+    },
+    restoreLatestDailySnapshot: function() {
+        const lKey = ProApp.state.licenseKey || localStorage.getItem('finance_client_license_key');
+        if (!lKey) return;
+        const prefix = `finance_snap_${lKey}_`;
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith(prefix)) keys.push(k);
+        }
+        keys.sort().reverse();
+        if (!keys.length) {
+            ProApp.showToast('មិនមានទិន្នន័យបម្រុងប្រចាំថ្ងៃក្នុងម៉ាស៊ីននេះទេ', 'info');
+            return;
+        }
+        try {
+            const snap = JSON.parse(localStorage.getItem(keys[0]));
+            if (snap && Array.isArray(snap.transactions)) {
+                const dateLabel = keys[0].replace(prefix, '');
+                if (!confirm(`ស្តារទិន្នន័យបម្រុងពីថ្ងៃ ${dateLabel} (${snap.transactions.length} ប្រតិបត្តិការ)?`)) return;
+                ProApp.state.transactions = snap.transactions;
+                if (Array.isArray(snap.accounts) && snap.accounts.length) ProApp.state.accounts = snap.accounts;
+                if (Array.isArray(snap.categories) && snap.categories.length) ProApp.state.categories = snap.categories;
+                if (Array.isArray(snap.budgets)) ProApp.state.budgets = snap.budgets;
+                if (Array.isArray(snap.goals)) ProApp.state.goals = snap.goals;
+                if (Array.isArray(snap.debts)) ProApp.state.debts = snap.debts;
+                ProApp.saveLocalCache();
+                ProApp.renderTable();
+                ProApp.updateDashboard();
+                ProApp.manualCloudSync('push', true);
+                ProApp.showToast(`✅ បានស្តារទិន្នន័យបម្រុងថ្ងៃ ${dateLabel} ជោគជ័យ!`, 'success');
+            }
+        } catch (e) {
+            ProApp.showToast('មានបញ្ហាក្នុងការអានទិន្នន័យបម្រុង', 'error');
+        }
+    },
     saveLocalCache: function() {
         try {
             const lKey = ProApp.state.licenseKey || localStorage.getItem('finance_client_license_key');
@@ -352,7 +444,30 @@ const ProApp = {
                 currencyRates: ProApp.state.currencyRates || { USD: 1, KHR: 4100 },
                 lastSyncedAt: ProApp.lastSyncedAt
             };
-            localStorage.setItem(ProApp.getCacheKey(lKey), JSON.stringify(payload));
+            const serialized = JSON.stringify(payload);
+            localStorage.setItem(ProApp.getCacheKey(lKey), serialized);
+            // 🛡️ Keep a 3-day rolling daily snapshot so Cloud sync can never cause permanent loss
+            try {
+                const todaySnapKey = `finance_snap_${lKey}_${ProApp.getLocalDateStr()}`;
+                const prevSnapRaw = localStorage.getItem(todaySnapKey);
+                let prevCount = 0;
+                if (prevSnapRaw) {
+                    try { prevCount = (JSON.parse(prevSnapRaw).transactions || []).length; } catch (_) {}
+                }
+                if ((ProApp.state.transactions || []).length >= prevCount) {
+                    localStorage.setItem(todaySnapKey, serialized);
+                }
+                const prefix = `finance_snap_${lKey}_`;
+                const snapKeys = [];
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith(prefix)) snapKeys.push(k);
+                }
+                snapKeys.sort();
+                while (snapKeys.length > 3) {
+                    localStorage.removeItem(snapKeys.shift());
+                }
+            } catch (_) {}
         } catch (e) {
             // QuotaExceededError fallback: strip heavy Base64 receiptImg from localStorage only (still kept in memory & Firebase Cloud)
             try {
@@ -496,7 +611,8 @@ const ProApp = {
             return Promise.resolve(false);
         }
         const cleanData = ProApp.sanitizeForCloud(rawData);
-        if (!navigator.onLine) {
+        // Mark pending BEFORE network write starts so closing tab early never loses local data!
+        if (subPath !== 'uiConfig') {
             ProApp.markPendingSync();
         }
         return window.firebaseSet(window.firebaseRef(window.firebaseDb, ProApp.getCloudPath(subPath)), cleanData)
@@ -834,7 +950,12 @@ const ProApp = {
                         ProApp.applyCloudUiConfig(mergedUi);
                     }
                 }
-                await pushAllLocalToCloud();
+                const cloudHadData = snap.exists() && snap.val() && snap.val().transactions && Object.keys(snap.val().transactions).length > 0;
+                if (!cloudHadData && (ProApp.state.transactions || []).length === 0) {
+                    // Nothing on either side yet; avoid pushing empty state
+                } else {
+                    await pushAllLocalToCloud();
+                }
                 ProApp.renderAccountsList(); ProApp.renderCurrenciesList(); ProApp.renderCategoriesList();
                 ProApp.renderFilterAccounts(); ProApp.renderShortcuts(); ProApp.renderTable(); ProApp.updateDashboard();
                 ProApp.clearPendingSync();

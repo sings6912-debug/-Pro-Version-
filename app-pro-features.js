@@ -1,4 +1,4 @@
-// Pro Cloud Finance V16.0 — V13 UI Studio, V15.7/V15.8 Pro Features & App Bootstrap
+// Pro Cloud Finance V16.2 — V13 UI Studio, V15.7/V15.8 Pro Features & App Bootstrap
 Object.assign(ProApp, {
     // =========================================================
     // 🌟 V13 ULTIMATE UI STUDIO ENGINES
@@ -1931,6 +1931,12 @@ Object.assign(ProApp, {
         setTimeout(() => document.getElementById('licenseKeyInput')?.focus(), 120);
     }
 
+    window.addEventListener('beforeunload', (e) => {
+        if (ProApp.pendingSync || ProApp.isSyncingNow) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
     window.addEventListener('online', () => {
         ProApp.setCloudConnectionState(true);
     });

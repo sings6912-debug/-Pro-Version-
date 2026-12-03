@@ -1,4 +1,4 @@
-// Pro Cloud Finance V16.0 — Firebase Realtime Database & Auth Session Sync Module
+// Pro Cloud Finance V16.2 — Firebase Realtime Database & Auth Session Sync Module
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import * as fbDb from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 import * as fbAuth from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -99,10 +99,10 @@ try {
     } else { document.getElementById('licenseModalOverlay').classList.remove('hidden'); }
 
     let activeListenerKey = null;
-    window.attachFirebaseListenersForLicense = function(lKey) {
+    window.attachFirebaseListenersForLicense = async function(lKey) {
         if (activeListenerKey === lKey) return;
         activeListenerKey = lKey;
-        bindSessionToLicense(lKey);
+        await bindSessionToLicense(lKey);
         const shouldSkipOverwrite = () => window.ProApp.pendingSync || window.ProApp.isSyncingNow || !!window.ProApp._lockedVault;
         const markSynced = () => {
             window.ProApp.lastSyncedAt = new Date().toLocaleTimeString('km-KH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -111,18 +111,8 @@ try {
         };
         onValue(ref(db, `tenant_data/${lKey}/transactions`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
-            const data = snapshot.val(); window.ProApp.state.transactions = [];
-            if (data) {
-                Object.keys(data).forEach(key => {
-                    const row = { id: key, ...data[key] };
-                    if (row.receiptImg) {
-                        window.ProApp.saveReceiptToDB(key, row.receiptImg);
-                        row.hasReceipt = true;
-                        delete row.receiptImg;
-                    }
-                    window.ProApp.state.transactions.push(row);
-                });
-            }
+            const data = snapshot.val();
+            window.ProApp.mergeCloudTransactionsSnapshot(data);
             window.ProApp.scheduleRender(true, true);
             window.ProApp.checkRecurringTransactions();
             window.ProApp.maybePromptSetupWizard(window.ProApp.state.transactions.length > 0);
@@ -131,7 +121,7 @@ try {
         onValue(ref(db, `tenant_data/${lKey}/accounts`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            if (data) window.ProApp.state.accounts = Array.isArray(data) ? data : Object.values(data);
+            if (data) window.ProApp.state.accounts = window.ProApp.mergeCloudArrayList(window.ProApp.state.accounts, data);
             window.ProApp.renderAccountsList(); window.ProApp.renderFilterAccounts();
             window.ProApp.scheduleRender(true, true);
             markSynced();
@@ -139,7 +129,7 @@ try {
         onValue(ref(db, `tenant_data/${lKey}/currencies`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            if (data) window.ProApp.state.currencies = Array.isArray(data) ? data : Object.values(data);
+            if (data) window.ProApp.state.currencies = window.ProApp.mergeCloudArrayList(window.ProApp.state.currencies, data);
             window.ProApp.renderCurrenciesList();
             window.ProApp.scheduleRender(true, true);
             markSynced();
@@ -147,7 +137,7 @@ try {
         onValue(ref(db, `tenant_data/${lKey}/categories`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            if (data) window.ProApp.state.categories = Array.isArray(data) ? data : Object.values(data);
+            if (data) window.ProApp.state.categories = window.ProApp.mergeCloudArrayList(window.ProApp.state.categories, data);
             window.ProApp.renderCategoriesList();
             window.ProApp.scheduleRender(true, true);
             markSynced();
@@ -155,49 +145,49 @@ try {
         onValue(ref(db, `tenant_data/${lKey}/shortcuts`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.shortcuts = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.shortcuts = window.ProApp.mergeCloudEntityList(window.ProApp.state.shortcuts, data);
             window.ProApp.renderShortcutList(); window.ProApp.renderShortcuts();
             markSynced();
         });
         onValue(ref(db, `tenant_data/${lKey}/goals`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.goals = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.goals = window.ProApp.mergeCloudEntityList(window.ProApp.state.goals, data);
             window.ProApp.renderGoalList(); window.ProApp.scheduleRender(true, false);
             markSynced();
         });
         onValue(ref(db, `tenant_data/${lKey}/budgets`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.budgets = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.budgets = window.ProApp.mergeCloudEntityList(window.ProApp.state.budgets, data);
             window.ProApp.renderBudgetList(); window.ProApp.scheduleRender(true, false);
             markSynced();
         });
         onValue(ref(db, `tenant_data/${lKey}/recurrings`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.recurrings = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.recurrings = window.ProApp.mergeCloudEntityList(window.ProApp.state.recurrings, data);
             window.ProApp.renderRecurringList(); window.ProApp.checkRecurringTransactions();
             markSynced();
         });
         onValue(ref(db, `tenant_data/${lKey}/debts`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.debts = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.debts = window.ProApp.mergeCloudEntityList(window.ProApp.state.debts, data);
             window.ProApp.renderDebtList(); window.ProApp.scheduleRender(true, false);
             markSynced();
         });
         onValue(ref(db, `tenant_data/${lKey}/tontines`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.tontines = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.tontines = window.ProApp.mergeCloudEntityList(window.ProApp.state.tontines, data);
             window.ProApp.renderTontineList();
             markSynced();
         });
         onValue(ref(db, `tenant_data/${lKey}/shoppingList`), (snapshot) => {
             if (shouldSkipOverwrite()) return;
             const data = snapshot.val();
-            window.ProApp.state.shoppingList = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+            if (data) window.ProApp.state.shoppingList = window.ProApp.mergeCloudEntityList(window.ProApp.state.shoppingList, data);
             window.ProApp.renderShoppingList();
             markSynced();
         });

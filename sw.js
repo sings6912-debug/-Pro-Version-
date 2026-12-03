@@ -1,13 +1,13 @@
-// Pro Cloud Finance V16.0 - Production Offline-First Service Worker (Network-First JS + PWA Ready)
-const CACHE_NAME = 'pro-cloud-finance-v16.0';
+// Pro Cloud Finance V16.2 - Production Offline-First Service Worker (Network-First JS + PWA Ready)
+const CACHE_NAME = 'pro-cloud-finance-v16.2';
 const CORE_ASSETS = [
     './',
     './index.html',
-    './app-core.js?v=16.0',
-    './app-themes-media.js?v=16.0',
-    './app-finance.js?v=16.0',
-    './app-pro-features.js?v=16.0',
-    './firebase-cloud.js?v=16.0',
+    './app-core.js?v=16.2',
+    './app-themes-media.js?v=16.2',
+    './app-finance.js?v=16.2',
+    './app-pro-features.js?v=16.2',
+    './firebase-cloud.js?v=16.2',
     './manifest.json',
     './icon-192.png',
     './icon-512.png',
